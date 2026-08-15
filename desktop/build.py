@@ -1,5 +1,5 @@
 """
-Скрипт сборки .exe файла для Windows
+Скрипт сборки десктопного приложения: Windows -> .exe, macOS -> .app
 """
 import os
 import sys
@@ -9,7 +9,7 @@ from pathlib import Path
 
 
 def build_exe():
-    """Собрать .exe файл"""
+    """Собрать приложение (.exe на Windows, .app на macOS)"""
     print("=" * 60)
     print("🔨 СБОРКА DESKTOP ПРИЛОЖЕНИЯ")
     print("=" * 60)
@@ -30,11 +30,13 @@ def build_exe():
     # Имя приложения
     app_name = "CompetitorMonitor"
     
+    is_windows = sys.platform.startswith("win")
+    is_macos = sys.platform == "darwin"
+    
     # Параметры PyInstaller
     pyinstaller_args = [
         "pyinstaller",
         "--name", app_name,
-        "--onefile",           # Один .exe файл
         "--windowed",          # Без консоли
         "--noconfirm",         # Перезаписывать без подтверждения
         "--clean",             # Очистить кеш
@@ -45,6 +47,7 @@ def build_exe():
         # Добавляем файлы
         "--add-data", f"styles.py{os.pathsep}.",
         "--add-data", f"api_client.py{os.pathsep}.",
+        "--add-data", f"config_store.py{os.pathsep}.",
         
         # Скрытые импорты
         "--hidden-import", "PyQt6",
@@ -57,30 +60,52 @@ def build_exe():
         "main.py"
     ]
     
-    print(f"\n🚀 Запуск сборки: {app_name}.exe")
+    if is_macos:
+        # macOS: .app-бандл не может быть single-file — onefile + windowed
+        # deprecated в PyInstaller 6 и станет ошибкой в 7.0
+        pyinstaller_args.append("--onedir")
+        artifact_path = current_dir / "dist" / f"{app_name}.app"
+        artifact_label = f"{app_name}.app"
+    else:
+        # Windows: один .exe файл (на прочих платформах — единый бинарь)
+        pyinstaller_args.append("--onefile")
+        artifact_path = current_dir / "dist" / (f"{app_name}.exe" if is_windows else app_name)
+        artifact_label = artifact_path.name
+    
+    print(f"\n🚀 Запуск сборки: {artifact_label}")
     print("-" * 60)
     
     # Запускаем PyInstaller
     result = subprocess.run(pyinstaller_args, cwd=current_dir)
     
-    if result.returncode == 0:
-        exe_path = current_dir / "dist" / f"{app_name}.exe"
-        
-        if exe_path.exists():
-            size_mb = exe_path.stat().st_size / (1024 * 1024)
-            print("\n" + "=" * 60)
-            print("✅ СБОРКА ЗАВЕРШЕНА УСПЕШНО!")
-            print("=" * 60)
-            print(f"\n📁 Файл: {exe_path}")
-            print(f"📊 Размер: {size_mb:.1f} MB")
-            print("\n💡 Для запуска:")
-            print(f"   1. Запустите backend: python run.py")
-            print(f"   2. Запустите {app_name}.exe")
-        else:
-            print("\n❌ Ошибка: .exe файл не найден")
-    else:
+    if result.returncode != 0:
         print("\n❌ Ошибка сборки")
         sys.exit(1)
+    
+    if not artifact_path.exists():
+        print(f"\n❌ Ошибка: {artifact_label} не найден")
+        sys.exit(1)
+    
+    if is_macos:
+        # Размер .app-бандла = сумма всех файлов внутри
+        size_bytes = sum(f.stat().st_size for f in artifact_path.rglob("*") if f.is_file())
+    else:
+        size_bytes = artifact_path.stat().st_size
+    size_mb = size_bytes / (1024 * 1024)
+    
+    print("\n" + "=" * 60)
+    print("✅ СБОРКА ЗАВЕРШЕНА УСПЕШНО!")
+    print("=" * 60)
+    print(f"\n📁 Файл: {artifact_path}")
+    print(f"📊 Размер: {size_mb:.1f} MB")
+    print("\n💡 Для запуска:")
+    print("   1. Запустите backend: python run.py")
+    if is_macos:
+        print(f"   2. open {artifact_path}")
+    elif is_windows:
+        print(f"   2. Запустите {app_name}.exe")
+    else:
+        print(f"   2. Запустите ./{app_name}")
 
 
 def clean():

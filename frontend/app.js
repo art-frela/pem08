@@ -146,6 +146,60 @@ const ui = {
         this.showResults(html);
     },
     
+    scoreTone(score) {
+        if (score < 4) return 'score-red';
+        if (score < 7) return 'score-yellow';
+        return 'score-green';
+    },
+    
+    renderDesignScore(analysis) {
+        const score = analysis.design_score;
+        if (score === undefined || score === null) return '';
+        
+        const tone = this.scoreTone(score);
+        const percent = (score / 10) * 100;
+        
+        return `
+            <div class="result-block">
+                <h3>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <circle cx="12" cy="12" r="10"/>
+                        <line x1="14.31" y1="8" x2="20.05" y2="17.94"/>
+                        <line x1="9.69" y1="8" x2="21.17" y2="8"/>
+                        <line x1="7.38" y1="12" x2="13.12" y2="2.06"/>
+                        <line x1="9.69" y1="16" x2="3.95" y2="6.06"/>
+                        <line x1="14.31" y1="16" x2="2.83" y2="16"/>
+                        <line x1="16.62" y1="12" x2="10.88" y2="21.94"/>
+                    </svg>
+                    Оценка дизайна
+                </h3>
+                <div class="score-display">
+                    <span class="score-badge ${tone}">${score}/10</span>
+                    <div class="score-bar">
+                        <div class="score-fill ${tone}" style="width: ${percent}%"></div>
+                    </div>
+                </div>
+            </div>
+        `;
+    },
+    
+    renderAnimationPotential(analysis) {
+        if (!analysis.animation_potential) return '';
+        
+        return `
+            <div class="result-block">
+                <h3>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <circle cx="12" cy="12" r="10"/>
+                        <polygon points="10 8 16 12 10 16 10 8"/>
+                    </svg>
+                    Потенциал анимации
+                </h3>
+                <p>${analysis.animation_potential}</p>
+            </div>
+        `;
+    },
+    
     renderTextAnalysis(analysis) {
         return `
             ${this.renderResultBlock('Сильные стороны', analysis.strengths, 'strengths')}
@@ -164,6 +218,8 @@ const ui = {
                     <p>${analysis.summary}</p>
                 </div>
             ` : ''}
+            ${this.renderDesignScore(analysis)}
+            ${this.renderAnimationPotential(analysis)}
         `;
     },
     
@@ -198,6 +254,9 @@ const ui = {
                 </div>
                 <p>${analysis.visual_style_analysis}</p>
             </div>
+            
+            ${this.renderDesignScore(analysis)}
+            ${this.renderAnimationPotential(analysis)}
             
             ${this.renderResultBlock('Маркетинговые инсайты', analysis.marketing_insights, 'insights')}
             ${this.renderResultBlock('Рекомендации', analysis.recommendations, 'recommendations')}

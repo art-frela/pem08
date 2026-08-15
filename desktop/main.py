@@ -480,6 +480,55 @@ class MainWindow(QMainWindow):
         self.analyze_image_btn.setEnabled(True)
         self.parse_btn.setEnabled(True)
     
+    def design_score_tone(self, score: int) -> str:
+        """objectName светофора: <4 красный, 4-6 жёлтый, 7-10 зелёный"""
+        if score < 4:
+            return "designScoreRed"
+        if score < 7:
+            return "designScoreYellow"
+        return "designScoreGreen"
+    
+    def add_design_score_block(self, analysis: dict):
+        """Блок оценки дизайна со светофорной подсветкой"""
+        if "design_score" not in analysis:
+            return
+        
+        score = analysis["design_score"]
+        
+        frame = QFrame()
+        frame.setObjectName("resultBlock")
+        layout = QVBoxLayout(frame)
+        
+        title = QLabel("🎨 Оценка дизайна")
+        title.setObjectName("sectionTitle")
+        
+        value = QLabel(f"{score}/10")
+        value.setObjectName(self.design_score_tone(score))
+        
+        layout.addWidget(title)
+        layout.addWidget(value)
+        self.results_layout.addWidget(frame)
+    
+    def add_animation_potential_block(self, analysis: dict):
+        """Блок потенциала анимации"""
+        if not analysis.get("animation_potential"):
+            return
+        
+        frame = QFrame()
+        frame.setObjectName("resultBlock")
+        layout = QVBoxLayout(frame)
+        
+        title = QLabel("🎬 Потенциал анимации")
+        title.setObjectName("sectionTitle")
+        
+        text = QLabel(analysis["animation_potential"])
+        text.setObjectName("animationText")
+        text.setWordWrap(True)
+        
+        layout.addWidget(title)
+        layout.addWidget(text)
+        self.results_layout.addWidget(frame)
+    
     def show_results(self, analysis: dict, result_type: str = "text"):
         """Отображение результатов анализа"""
         # Очищаем предыдущие результаты
@@ -532,6 +581,9 @@ class MainWindow(QMainWindow):
                 summary_layout.addWidget(summary_title)
                 summary_layout.addWidget(summary_text)
                 self.results_layout.addWidget(summary_frame)
+            
+            self.add_design_score_block(analysis)
+            self.add_animation_potential_block(analysis)
         
         elif result_type == "image":
             # Описание
@@ -573,6 +625,9 @@ class MainWindow(QMainWindow):
                 score_layout.addWidget(score_title)
                 score_layout.addWidget(score_value)
                 self.results_layout.addWidget(score_frame)
+            
+            self.add_design_score_block(analysis)
+            self.add_animation_potential_block(analysis)
             
             # Маркетинговые инсайты
             if analysis.get("marketing_insights"):

@@ -8,13 +8,15 @@ from datetime import datetime
 from PyQt6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QLabel, QPushButton, QTextEdit, QLineEdit, QFrame, QScrollArea,
-    QFileDialog, QStackedWidget, QSplitter, QMessageBox, QProgressBar
+    QFileDialog, QStackedWidget, QSplitter, QMessageBox, QProgressBar,
+    QDialog, QFormLayout, QDialogButtonBox
 )
 from PyQt6.QtCore import Qt, QThread, pyqtSignal, QSize
-from PyQt6.QtGui import QPixmap, QFont, QIcon, QDragEnterEvent, QDropEvent
+from PyQt6.QtGui import QPixmap, QFont, QIcon, QDragEnterEvent, QDropEvent, QKeySequence
 
 from styles import DARK_THEME
 from api_client import api_client
+from config_store import load_config, save_config, DEFAULTS
 
 
 class WorkerThread(QThread):
@@ -141,6 +143,40 @@ class ResultBlock(QFrame):
             layout.addWidget(item_label)
 
 
+class SettingsDialog(QDialog):
+    """Диалог настроек приложения"""
+    
+    def __init__(self, backend_url: str, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Настройки")
+        self.setMinimumWidth(440)
+        
+        layout = QVBoxLayout(self)
+        
+        form = QFormLayout()
+        self.url_edit = QLineEdit(backend_url)
+        self.url_edit.setPlaceholderText("http://localhost:8000")
+        form.addRow("Адрес backend:", self.url_edit)
+        layout.addLayout(form)
+        
+        hint = QLabel("Например: http://localhost:8001 — если порт 8000 занят другим сервисом.\nНастройка сохраняется в ~/.competitormonitor/config.json")
+        hint.setStyleSheet("color: #64748b; font-size: 12px;")
+        hint.setWordWrap(True)
+        layout.addWidget(hint)
+        
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+    
+    def backend_url(self) -> str:
+        """Нормализованный адрес: без схемы добавляет http://, без хвостового слэша"""
+        url = self.url_edit.text().strip()
+        if url and not url.startswith(("http://", "https://")):
+            url = "http://" + url
+        return url.rstrip("/")
+
+
 class MainWindow(QMainWindow):
     """Главное окно приложения"""
     
@@ -170,6 +206,11 @@ class MainWindow(QMainWindow):
         
         # Текущий worker
         self.current_worker = None
+        
+        settings_menu = self.menuBar().addMenu("Настройки")
+        backend_url_action = settings_menu.addAction("Адрес backend…")
+        backend_url_action.setShortcut(QKeySequence("Ctrl+,"))
+        backend_url_action.triggered.connect(self.open_settings)
         
         # Проверяем подключение к серверу
         self.check_server_connection()
@@ -462,12 +503,30 @@ class MainWindow(QMainWindow):
     
     def check_server_connection(self):
         """Проверка подключения к серверу"""
+        self.status_label.setToolTip(f"Backend: {api_client.base_url}")
         if api_client.check_health():
             self.status_label.setText("● Система активна")
             self.status_label.setStyleSheet("color: #10b981; padding: 16px;")
         else:
             self.status_label.setText("● Сервер недоступен")
             self.status_label.setStyleSheet("color: #ef4444; padding: 16px;")
+    
+    def open_settings(self):
+        """Диалог настроек: адрес backend, сохранение в config.json"""
+        dialog = SettingsDialog(api_client.base_url, self)
+        if not dialog.exec():
+            return
+        
+        url = dialog.backend_url()
+        if not url:
+            QMessageBox.warning(self, "Настройки", "Адрес backend не может быть пустым")
+            return
+        
+        api_client.base_url = url
+        config = load_config()
+        config["backend_url"] = url
+        save_config(config)
+        self.check_server_connection()
     
     def show_loading(self, message: str = "Анализирую данные..."):
         """Показать индикатор загрузки"""
@@ -827,6 +886,11 @@ class MainWindow(QMainWindow):
 def main():
     app = QApplication(sys.argv)
     app.setStyle("Fusion")
+    
+    # Приоритет адреса backend: аргумент CLI -> config.json -> дефолт
+    api_client.base_url = load_config().get("backend_url") or DEFAULTS["backend_url"]
+    if len(sys.argv) > 1:
+        api_client.base_url = sys.argv[1]
     
     window = MainWindow()
     window.show()

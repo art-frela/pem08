@@ -1,44 +1,72 @@
 [
   {
-    "id": "f168066d-21bb-45d7-beed-be63ba35b31d",
-    "timestamp": "2025-12-05T11:50:01.282016",
+    "id": "4d57bfa3-446c-40e3-af80-00a1b43c86dd",
+    "timestamp": "2026-08-15T17:31:04.993527",
     "request_type": "parse",
-    "request_summary": "URL: https://www.kns.ru/catalog/noutbuki/",
-    "response_summary": "Сайт КНС предлагает широкий ассортимент ноутбуков с удобной навигацией и фильтрацией, однако, некото"
+    "request_summary": "URL: https://antivor.ru/store/rstat",
+    "response_summary": "Сайт выглядит как крупный и давно работающий поставщик оборудования для retail-безопасности и аналит"
   },
   {
-    "id": "b9a1ea76-0db2-495d-80e0-a3ee16c60fa3",
-    "timestamp": "2025-12-05T11:48:53.178357",
-    "request_type": "image",
-    "request_summary": "Изображение: Снимок экрана 2025-12-05 112511.png",
-    "response_summary": "Интерфейс веб-приложения для анализа изображений конкурентов. Слева находится боковое меню с навигацией по различным функциям, включая анализ текста и парсинг сайтов. В центре расположен заголовок 'Ан"
-  },
-  {
-    "id": "4d543ae4-4700-4a42-a9fa-c3e2ac2592e3",
-    "timestamp": "2025-12-05T11:36:51.822321",
+    "id": "48d03a12-47a6-4b46-a51c-826ec76b8499",
+    "timestamp": "2026-08-15T17:20:26.402945",
     "request_type": "parse",
-    "request_summary": "URL: https://www.kns.ru/catalog/noutbuki/",
-    "response_summary": "Комплексный анализ сайта конкурента показывает, что он обладает сильными сторонами в виде широкого а"
+    "request_summary": "URL: https://antivor.ru/store/rstat",
+    "response_summary": "Сайт АНТИвор по направлению Rstat хорошо раскрывает продуктовую ценность систем подсчёта посетителей"
   },
   {
-    "id": "a09594bd-637b-49d9-8a1f-95c257043503",
-    "timestamp": "2025-12-05T11:25:45.490179",
-    "request_type": "image",
-    "request_summary": "Изображение: Снимок экрана 2025-12-05 112511.png",
-    "response_summary": "Интерфейс веб-приложения для анализа изображений конкурентов. Слева расположено боковое меню с пунктами навигации, включая 'Анализ текста', 'Анализ изображений', 'Парсинг сайта' и 'История'. В централ"
+    "id": "891a61f2-34ec-4b77-bc5e-b9935b7b37bc",
+    "timestamp": "2026-08-15T17:03:13.502225",
+    "request_type": "parse",
+    "request_summary": "URL: https://antivor.ru/store/rstat",
+    "response_summary": "Сайт ANTIVOR по направлению Rstat хорошо работает как каталог и как доверительный B2B-ресурс за счёт"
   },
   {
-    "id": "657af08d-8a4c-4083-b672-331cfd28a2ab",
-    "timestamp": "2025-12-05T11:24:11.124990",
-    "request_type": "image",
-    "request_summary": "Изображение: tg_image_2590442090.png",
-    "response_summary": "Изображение представляет собой описание приложения 'Travel Companion AI', которое является умным помощником для путешественников. Включает концепцию генерации персонализированных маршрутов и предостав"
+    "id": "80b7191f-bb8f-457c-bf72-7d4fcc59c687",
+    "timestamp": "2026-08-15T16:32:43.365814",
+    "request_type": "parse",
+    "request_summary": "URL: https://antivor.ru/store/rstat",
+    "response_summary": "Сайт АНТИвор по направлению Rstat выглядит как функциональная, но визуально устаревшая B2B-площадка "
   },
   {
-    "id": "8b3cc5cc-e9db-492f-9416-2b98c3f6a7d6",
-    "timestamp": "2025-12-05T11:22:57.952591",
-    "request_type": "text",
-    "request_summary": "Продается надежный и производительный ноутбук, полностью готовый к работе.\n\nУстройство подойдет для ...",
-    "response_summary": "Анализ показывает, что ноутбук обладает высокими показателями надежности и производительности, однако недостаток конкретной информации о характеристиках и условиях продажи может снизить его привлекательность для потенциальных покупателей. Рекомендации по улучшению предложения могут помочь повысить доверие и интерес к продукту."
+    "id": "08bf457d-59ab-47e1-b64a-391fe1d85e62",
+    "timestamp": "2026-08-15T16:31:23.466103",
+    "request_type": "parse",
+    "request_summary": "URL: https://antivor.ru/store/rstat",
+    "response_summary": "Сайт АНТИвор по направлению Rstat выглядит как функциональный, но визуально устаревший B2B-каталог с"
+  },
+  {
+    "id": "1dba95b3-574a-41da-93ad-3beb743049ad",
+    "timestamp": "2026-08-15T16:31:01.274959",
+    "request_type": "parse",
+    "request_summary": "URL: https://antivor.ru/store/rstat",
+    "response_summary": "Сайт ANTIVOR по направлению Rstat выглядит как функциональная B2B-площадка с сильной отраслевой эксп"
+  },
+  {
+    "id": "6102bad4-cc30-4dad-8a58-d2346da580c8",
+    "timestamp": "2026-08-15T16:29:29.854600",
+    "request_type": "parse",
+    "request_summary": "URL: https://antivor.ru/store/rstat",
+    "response_summary": "Сайт АНТИвор по направлению Rstat выглядит как функциональный, но визуально устаревший B2B-каталог с"
+  },
+  {
+    "id": "f9f84f18-6530-4030-9a8a-997966208e63",
+    "timestamp": "2026-08-15T16:25:03.878299",
+    "request_type": "parse",
+    "request_summary": "URL: https://antivor.ru/store/rstat",
+    "response_summary": "Сайт АНТИвор по направлению Rstat выглядит как функциональная, но визуально устаревшая B2B-площадка "
+  },
+  {
+    "id": "c27e42d0-3c69-410b-aa7a-98478bf1c0a6",
+    "timestamp": "2026-08-15T16:23:18.984687",
+    "request_type": "parse",
+    "request_summary": "URL: http://127.0.0.1:9/nothing",
+    "response_summary": "Сайт в текущем виде не является конкурентом в нише систем подсчёта посетителей и retail-аналитики: э"
+  },
+  {
+    "id": "77afcbbf-7348-4e37-8cae-8f9c9e3b3216",
+    "timestamp": "2026-08-15T16:23:08.941655",
+    "request_type": "parse",
+    "request_summary": "URL: https://antivor.ru/store/rstat",
+    "response_summary": "Сайт АНТИвор по направлению Rstat выглядит как функциональный, но визуально устаревший B2B-каталог с"
   }
 ]

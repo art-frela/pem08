@@ -9,6 +9,7 @@ MVP приложение для анализа конкурентной сред
 ## 📋 Описание
 
 Приложение позволяет:
+
 - **Анализировать текст конкурентов** — получать структурированную аналитику с сильными/слабыми сторонами, уникальными предложениями и рекомендациями
 - **Анализировать изображения** — баннеры, скриншоты сайтов, упаковки товаров с оценкой визуального стиля
 - **Парсить сайты** — автоматически извлекать и анализировать контент по URL
@@ -37,13 +38,26 @@ pip install -r requirements.txt
 
 ### 2. Настройка переменных окружения
 
+Приложение работает с **любыми OpenAI-совместимыми API** — как напрямую с OpenAI, так и через шлюзы (ProxyAPI.ru, Polza.ai и др.). Провайдер определяется `OPENAI_BASE_URL`; главное — указать base_url и ключ соответствующего провайдера.
+
 Создайте файл `.env` в корне проекта (используйте `env.example.txt` как шаблон):
 
 ```env
-OPENAI_API_KEY=your_openai_api_key_here
+OPENAI_API_KEY=your_api_key_here
+OPENAI_BASE_URL=https://api.openai.com/v1
 OPENAI_MODEL=gpt-4o-mini
 OPENAI_VISION_MODEL=gpt-4o-mini
 ```
+
+Примеры base_url:
+
+| Провайдер | OPENAI_BASE_URL |
+|-----------|-----------------|
+| OpenAI (дефолт) | `https://api.openai.com/v1` |
+| ProxyAPI.ru | `https://api.proxyapi.ru/openai/v1` |
+| Polza.ai | `https://api.polza.ai/v1` |
+
+Список доступных моделей зависит от провайдера.
 
 ### 3. Запуск приложения
 
@@ -84,6 +98,7 @@ competitor-monitor/
 ## 🔧 Функциональность
 
 ### Анализ текста (`/analyze_text`)
+
 - Принимает текст конкурента (минимум 10 символов)
 - Возвращает:
   - Сильные стороны
@@ -93,6 +108,7 @@ competitor-monitor/
   - Общее резюме
 
 ### Анализ изображений (`/analyze_image`)
+
 - Принимает изображения: PNG, JPG, GIF, WEBP
 - Возвращает:
   - Описание изображения
@@ -101,18 +117,20 @@ competitor-monitor/
   - Рекомендации
 
 ### Парсинг сайтов (`/parse_demo`)
+
 - Принимает URL сайта
 - Извлекает: title, h1, первый абзац
 - Автоматически анализирует извлечённый контент
 
 ### История (`/history`)
+
 - Хранит последние 10 запросов
 - Сохраняет тип запроса, краткое описание, время
 
 ## 🛠️ Технологии
 
 - **Backend**: FastAPI, Python 3.9+
-- **AI**: OpenAI GPT-4o-mini (или GPT-4.1)
+- **AI**: любой OpenAI-совместимый API (OpenAI GPT-4o-mini, ProxyAPI.ru, Polza.ai и др.)
 - **Frontend**: Vanilla JS, CSS3
 - **Парсинг**: BeautifulSoup4, httpx
 - **Валидация**: Pydantic
@@ -120,6 +138,7 @@ competitor-monitor/
 ## 📖 API Документация
 
 После запуска сервера доступна интерактивная документация:
+
 - Swagger UI: http://localhost:8000/docs
 - ReDoc: http://localhost:8000/redoc
 
@@ -128,10 +147,9 @@ competitor-monitor/
 ## ⚠️ Требования
 
 - Python 3.9+
-- OpenAI API ключ с доступом к GPT-4o-mini или GPT-4.1
+- Ключ любого OpenAI-совместимого API (OpenAI, ProxyAPI.ru, Polza.ai и др.) — достаточно указать `OPENAI_BASE_URL` провайдера
 - Интернет-соединение для работы AI и парсинга
 
 ## 📝 Лицензия
 
 MIT License
-

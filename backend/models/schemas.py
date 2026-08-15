@@ -14,8 +14,8 @@ class TextAnalysisRequest(BaseModel):
 
 
 class ParseDemoRequest(BaseModel):
-    """Запрос на парсинг URL"""
-    url: str = Field(..., description="URL для парсинга")
+    """Запрос на парсинг URL. Если url не передан — используется DEMO_URL из конфигурации"""
+    url: Optional[str] = Field(None, description="URL для парсинга (опционально; по умолчанию DEMO_URL из конфигурации)")
 
 
 # === Ответы ===
@@ -27,6 +27,8 @@ class CompetitorAnalysis(BaseModel):
     unique_offers: List[str] = Field(default_factory=list, description="Уникальные предложения")
     recommendations: List[str] = Field(default_factory=list, description="Рекомендации")
     summary: str = Field("", description="Общее резюме")
+    design_score: int = Field(5, ge=0, le=10, description="Оценка дизайна и визуального стиля конкурента (0-10)")
+    animation_potential: str = Field("", description="Потенциал анимированной подачи продукта (дашборды, графики трафика, демо)")
 
 
 class ImageAnalysis(BaseModel):
@@ -36,6 +38,8 @@ class ImageAnalysis(BaseModel):
     visual_style_score: int = Field(0, ge=0, le=10, description="Оценка визуального стиля (0-10)")
     visual_style_analysis: str = Field("", description="Анализ визуального стиля")
     recommendations: List[str] = Field(default_factory=list, description="Рекомендации")
+    design_score: int = Field(5, ge=0, le=10, description="Оценка дизайна материала в контексте рынка систем подсчёта посетителей (0-10)")
+    animation_potential: str = Field("", description="Потенциал использования анимации в материале (счётчики, графики потока посетителей)")
 
 
 class ParsedContent(BaseModel):

@@ -8,13 +8,15 @@ from datetime import datetime
 from PyQt6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QLabel, QPushButton, QTextEdit, QLineEdit, QFrame, QScrollArea,
-    QFileDialog, QStackedWidget, QSplitter, QMessageBox, QProgressBar
+    QFileDialog, QStackedWidget, QSplitter, QMessageBox, QProgressBar,
+    QDialog, QFormLayout, QDialogButtonBox
 )
 from PyQt6.QtCore import Qt, QThread, pyqtSignal, QSize
-from PyQt6.QtGui import QPixmap, QFont, QIcon, QDragEnterEvent, QDropEvent
+from PyQt6.QtGui import QPixmap, QFont, QIcon, QDragEnterEvent, QDropEvent, QKeySequence
 
 from styles import DARK_THEME
 from api_client import api_client
+from config_store import load_config, save_config, DEFAULTS
 
 
 class WorkerThread(QThread):
@@ -141,6 +143,40 @@ class ResultBlock(QFrame):
             layout.addWidget(item_label)
 
 
+class SettingsDialog(QDialog):
+    """Диалог настроек приложения"""
+    
+    def __init__(self, backend_url: str, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Настройки")
+        self.setMinimumWidth(440)
+        
+        layout = QVBoxLayout(self)
+        
+        form = QFormLayout()
+        self.url_edit = QLineEdit(backend_url)
+        self.url_edit.setPlaceholderText("http://localhost:8000")
+        form.addRow("Адрес backend:", self.url_edit)
+        layout.addLayout(form)
+        
+        hint = QLabel("Например: http://localhost:8001 — если порт 8000 занят другим сервисом.\nНастройка сохраняется в ~/.competitormonitor/config.json")
+        hint.setStyleSheet("color: #64748b; font-size: 12px;")
+        hint.setWordWrap(True)
+        layout.addWidget(hint)
+        
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+    
+    def backend_url(self) -> str:
+        """Нормализованный адрес: без схемы добавляет http://, без хвостового слэша"""
+        url = self.url_edit.text().strip()
+        if url and not url.startswith(("http://", "https://")):
+            url = "http://" + url
+        return url.rstrip("/")
+
+
 class MainWindow(QMainWindow):
     """Главное окно приложения"""
     
@@ -170,6 +206,11 @@ class MainWindow(QMainWindow):
         
         # Текущий worker
         self.current_worker = None
+        
+        settings_menu = self.menuBar().addMenu("Настройки")
+        backend_url_action = settings_menu.addAction("Адрес backend…")
+        backend_url_action.setShortcut(QKeySequence("Ctrl+,"))
+        backend_url_action.triggered.connect(self.open_settings)
         
         # Проверяем подключение к серверу
         self.check_server_connection()
@@ -393,12 +434,21 @@ class MainWindow(QMainWindow):
         self.parse_btn.setObjectName("primaryButton")
         self.parse_btn.clicked.connect(self.parse_site)
         
+        self.parse_demo_btn = QPushButton("🎬 Демо (парсинг сайта)")
+        self.parse_demo_btn.setObjectName("secondaryButton")
+        self.parse_demo_btn.setToolTip("Парсинг сайта конкурента, заданного в конфигурации сервера (DEMO_URL)")
+        self.parse_demo_btn.clicked.connect(self.parse_demo_site)
+        
+        parse_buttons_layout = QHBoxLayout()
+        parse_buttons_layout.addWidget(self.parse_btn)
+        parse_buttons_layout.addWidget(self.parse_demo_btn)
+        
         card_layout.addWidget(title)
         card_layout.addWidget(desc)
         card_layout.addSpacing(16)
         card_layout.addLayout(url_layout)
         card_layout.addSpacing(16)
-        card_layout.addWidget(self.parse_btn)
+        card_layout.addLayout(parse_buttons_layout)
         
         layout.addWidget(card)
         layout.addStretch()
@@ -453,12 +503,30 @@ class MainWindow(QMainWindow):
     
     def check_server_connection(self):
         """Проверка подключения к серверу"""
+        self.status_label.setToolTip(f"Backend: {api_client.base_url}")
         if api_client.check_health():
             self.status_label.setText("● Система активна")
             self.status_label.setStyleSheet("color: #10b981; padding: 16px;")
         else:
             self.status_label.setText("● Сервер недоступен")
             self.status_label.setStyleSheet("color: #ef4444; padding: 16px;")
+    
+    def open_settings(self):
+        """Диалог настроек: адрес backend, сохранение в config.json"""
+        dialog = SettingsDialog(api_client.base_url, self)
+        if not dialog.exec():
+            return
+        
+        url = dialog.backend_url()
+        if not url:
+            QMessageBox.warning(self, "Настройки", "Адрес backend не может быть пустым")
+            return
+        
+        api_client.base_url = url
+        config = load_config()
+        config["backend_url"] = url
+        save_config(config)
+        self.check_server_connection()
     
     def show_loading(self, message: str = "Анализирую данные..."):
         """Показать индикатор загрузки"""
@@ -470,6 +538,7 @@ class MainWindow(QMainWindow):
         self.analyze_text_btn.setEnabled(False)
         self.analyze_image_btn.setEnabled(False)
         self.parse_btn.setEnabled(False)
+        self.parse_demo_btn.setEnabled(False)
     
     def hide_loading(self):
         """Скрыть индикатор загрузки"""
@@ -479,6 +548,56 @@ class MainWindow(QMainWindow):
         self.analyze_text_btn.setEnabled(True)
         self.analyze_image_btn.setEnabled(True)
         self.parse_btn.setEnabled(True)
+        self.parse_demo_btn.setEnabled(True)
+    
+    def design_score_tone(self, score: int) -> str:
+        """objectName светофора: <4 красный, 4-6 жёлтый, 7-10 зелёный"""
+        if score < 4:
+            return "designScoreRed"
+        if score < 7:
+            return "designScoreYellow"
+        return "designScoreGreen"
+    
+    def add_design_score_block(self, analysis: dict):
+        """Блок оценки дизайна со светофорной подсветкой"""
+        if "design_score" not in analysis:
+            return
+        
+        score = analysis["design_score"]
+        
+        frame = QFrame()
+        frame.setObjectName("resultBlock")
+        layout = QVBoxLayout(frame)
+        
+        title = QLabel("🎨 Оценка дизайна")
+        title.setObjectName("sectionTitle")
+        
+        value = QLabel(f"{score}/10")
+        value.setObjectName(self.design_score_tone(score))
+        
+        layout.addWidget(title)
+        layout.addWidget(value)
+        self.results_layout.addWidget(frame)
+    
+    def add_animation_potential_block(self, analysis: dict):
+        """Блок потенциала анимации"""
+        if not analysis.get("animation_potential"):
+            return
+        
+        frame = QFrame()
+        frame.setObjectName("resultBlock")
+        layout = QVBoxLayout(frame)
+        
+        title = QLabel("🎬 Потенциал анимации")
+        title.setObjectName("sectionTitle")
+        
+        text = QLabel(analysis["animation_potential"])
+        text.setObjectName("animationText")
+        text.setWordWrap(True)
+        
+        layout.addWidget(title)
+        layout.addWidget(text)
+        self.results_layout.addWidget(frame)
     
     def show_results(self, analysis: dict, result_type: str = "text"):
         """Отображение результатов анализа"""
@@ -532,6 +651,9 @@ class MainWindow(QMainWindow):
                 summary_layout.addWidget(summary_title)
                 summary_layout.addWidget(summary_text)
                 self.results_layout.addWidget(summary_frame)
+            
+            self.add_design_score_block(analysis)
+            self.add_animation_potential_block(analysis)
         
         elif result_type == "image":
             # Описание
@@ -573,6 +695,9 @@ class MainWindow(QMainWindow):
                 score_layout.addWidget(score_title)
                 score_layout.addWidget(score_value)
                 self.results_layout.addWidget(score_frame)
+            
+            self.add_design_score_block(analysis)
+            self.add_animation_potential_block(analysis)
             
             # Маркетинговые инсайты
             if analysis.get("marketing_insights"):
@@ -650,6 +775,15 @@ class MainWindow(QMainWindow):
         self.show_loading("Загружаю и анализирую сайт...")
         
         self.current_worker = WorkerThread(api_client.parse_demo, url)
+        self.current_worker.finished.connect(self.on_parse_complete)
+        self.current_worker.error.connect(lambda e: self.on_error(e))
+        self.current_worker.start()
+    
+    def parse_demo_site(self):
+        """Демо-парсинг: URL конкурента берётся из конфигурации сервера (DEMO_URL)"""
+        self.show_loading("Запускаю демо-парсинг сайта...")
+        
+        self.current_worker = WorkerThread(api_client.parse_demo)
         self.current_worker.finished.connect(self.on_parse_complete)
         self.current_worker.error.connect(lambda e: self.on_error(e))
         self.current_worker.start()
@@ -752,6 +886,11 @@ class MainWindow(QMainWindow):
 def main():
     app = QApplication(sys.argv)
     app.setStyle("Fusion")
+    
+    # Приоритет адреса backend: аргумент CLI -> config.json -> дефолт
+    api_client.base_url = load_config().get("backend_url") or DEFAULTS["backend_url"]
+    if len(sys.argv) > 1:
+        api_client.base_url = sys.argv[1]
     
     window = MainWindow()
     window.show()

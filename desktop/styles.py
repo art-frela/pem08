@@ -169,6 +169,30 @@ QFrame#resultBlock {
     margin: 8px 0;
 }
 
+/* === Traffic Light Score (design_score): <4 красный, 4-6 жёлтый, 7-10 зелёный === */
+QLabel#designScoreRed {
+    font-size: 32px;
+    font-weight: bold;
+    color: #ef4444;
+}
+
+QLabel#designScoreYellow {
+    font-size: 32px;
+    font-weight: bold;
+    color: #f59e0b;
+}
+
+QLabel#designScoreGreen {
+    font-size: 32px;
+    font-weight: bold;
+    color: #10b981;
+}
+
+QLabel#animationText {
+    font-size: 15px;
+    color: #f1f5f9;
+}
+
 /* === History === */
 QFrame#historyItem {
     background-color: #111827;

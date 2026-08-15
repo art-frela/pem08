@@ -9,13 +9,18 @@ import time
 import logging
 from typing import Optional
 
-from openai import OpenAI
+from openai import OpenAI, BadRequestError
 
 from backend.config import settings
 from backend.models.schemas import CompetitorAnalysis, ImageAnalysis
 
 # Логгер для сервиса
 logger = logging.getLogger("competitor_monitor.openai")
+
+# Reasoning-модели (o-серия, всё семейство gpt-5) принимают только
+# max_completion_tokens и отвергают max_tokens с 400 unsupported_parameter.
+# Граница (?:^|/) — чтобы ловить и префиксы агрегаторов вида openai/gpt-5.5
+REASONING_MODEL_RE = re.compile(r"(?:^|/)(?:o[134]|gpt-5)")
 
 
 class OpenAIService:
@@ -24,18 +29,21 @@ class OpenAIService:
     def __init__(self):
         logger.info("=" * 50)
         logger.info("Инициализация OpenAI сервиса")
-        logger.info(f"  Base URL: {settings.proxy_api_base_url}")
+        logger.info(f"  Base URL: {settings.openai_base_url}")
         logger.info(f"  Модель текста: {settings.openai_model}")
         logger.info(f"  Модель vision: {settings.openai_vision_model}")
-        logger.info(f"  API ключ: {'*' * 10}...{settings.proxy_api_key[-4:] if settings.proxy_api_key else 'НЕ ЗАДАН'}")
+        logger.info(f"  API ключ: {'*' * 10}...{settings.openai_api_key[-4:] if settings.openai_api_key else 'НЕ ЗАДАН'}")
         
         # ProxyAPI - OpenAI-совместимый API для России
         self.client = OpenAI(
-            api_key=settings.proxy_api_key,
-            base_url=settings.proxy_api_base_url
+api_key=settings.openai_api_key,
+base_url=settings.openai_base_url
         )
         self.model = settings.openai_model
         self.vision_model = settings.openai_vision_model
+        # Кэш решений адаптации параметров: (параметр, модель) -> значение,
+        # чтобы 400-я ошибка поколения модели обрабатывалась один раз за процесс
+        self._param_adaptation = {}
         
         logger.info("OpenAI сервис инициализирован успешно ✓")
         logger.info("=" * 50)
@@ -64,6 +72,75 @@ class OpenAIService:
             logger.warning(f"Ошибка парсинга JSON: {e}")
             logger.debug(f"Проблемный контент: {content[:200]}...")
             return {}
+
+    def _is_new_generation(self, model: str) -> bool:
+        """Reasoning-модели (o-серия, gpt-5+) — только max_completion_tokens"""
+        return bool(REASONING_MODEL_RE.search(model))
+
+    def _unsupported_param(self, error_text: str) -> Optional[str]:
+        """Извлечь имя параметра из 400 unsupported_parameter (форматы OpenAI и прокси)"""
+        match = re.search(r"Unsupported parameter: '(\w+)'", error_text)
+        if not match:
+            match = re.search(r"'param': '(\w+)'", error_text)
+        return match.group(1) if match else None
+
+    def _chat_completion(self, model: str, messages: list, max_tokens: int, temperature: Optional[float] = 0.7):
+        """chat.completions.create с адаптацией параметров под поколение модели.
+
+        Разные поколения моделей и провайдеров расходятся в параметрах:
+        - новые reasoning-модели OpenAI (o1/o3/o4, gpt-5*) отвергают max_tokens
+          с 400 "Use 'max_completion_tokens' instead";
+        - некоторые модели/прокси (o1-mini, o1-preview) отвергают temperature != 1;
+        - часть агрегаторов, наоборот, знают только старый max_tokens.
+
+        Стратегия: проактивный выбор параметра по имени модели + реактивный
+        ретрай по 400 unsupported_parameter с кэшированием решения по модели
+        (одно переключение за процесс, дальше запросы идут без лишних отказов).
+        """
+        use_completion_tokens = self._param_adaptation.get(
+            ("completion_tokens", model), self._is_new_generation(model)
+        )
+        drop_temperature = self._param_adaptation.get(("no_temperature", model), False)
+
+        last_error: Optional[BadRequestError] = None
+        for _ in range(3):
+            params = {"model": model, "messages": messages}
+            if temperature is not None and not drop_temperature:
+                params["temperature"] = temperature
+            if use_completion_tokens:
+                params["max_completion_tokens"] = max_tokens
+            else:
+                params["max_tokens"] = max_tokens
+
+            try:
+                return self.client.chat.completions.create(**params)
+            except BadRequestError as e:
+                last_error = e
+                param = self._unsupported_param(str(e))
+
+                if param == "max_tokens" and not use_completion_tokens:
+                    use_completion_tokens = True
+                    self._param_adaptation[("completion_tokens", model)] = True
+                    logger.warning(f"Модель {model}: max_tokens не поддерживается, повторяю с max_completion_tokens")
+                    continue
+
+                if param == "max_completion_tokens" and use_completion_tokens:
+                    use_completion_tokens = False
+                    self._param_adaptation[("completion_tokens", model)] = False
+                    logger.warning(f"Модель {model}: max_completion_tokens не поддерживается прокси, повторяю с max_tokens")
+                    continue
+
+                if param == "temperature" and not drop_temperature:
+                    drop_temperature = True
+                    self._param_adaptation[("no_temperature", model)] = True
+                    logger.warning(f"Модель {model}: temperature не поддерживается, повторяю без него")
+                    continue
+
+                raise
+
+        if last_error is not None:
+            raise last_error
+        raise RuntimeError("Цикл адаптации завершился без ошибки — недостижимо")
     
     async def analyze_text(self, text: str) -> CompetitorAnalysis:
         """Анализ текста конкурента"""
@@ -73,7 +150,7 @@ class OpenAIService:
         logger.info(f"  Превью: {text[:100]}...")
         logger.info(f"  Модель: {self.model}")
         
-        system_prompt = """Ты — эксперт по конкурентному анализу. Проанализируй предоставленный текст конкурента и верни структурированный JSON-ответ.
+        system_prompt = """Ты — эксперт по конкурентному анализу в сфере систем подсчёта посетителей (people counting, датчики трафика, retail-аналитика). Проанализируй предоставленный текст конкурента и верни структурированный JSON-ответ.
 
 Формат ответа (строго JSON):
 {
@@ -81,26 +158,30 @@ class OpenAIService:
     "weaknesses": ["слабая сторона 1", "слабая сторона 2", ...],
     "unique_offers": ["уникальное предложение 1", "уникальное предложение 2", ...],
     "recommendations": ["рекомендация 1", "рекомендация 2", ...],
-    "summary": "Краткое резюме анализа"
+    "summary": "Краткое резюме анализа",
+    "design_score": 7,
+    "animation_potential": "Оценка потенциала анимированной подачи"
 }
 
 Важно:
 - Каждый массив должен содержать 3-5 пунктов
 - Пиши на русском языке
-- Будь конкретен и практичен в рекомендациях"""
+- Будь конкретен и практичен в рекомендациях
+- design_score от 0 до 10 — интегральная оценка дизайна и подачи материала конкурента (на основе текста: описание интерфейса, дашбордов, отчётов, визуализации данных)
+- animation_potential — строка с оценкой, насколько продукт конкурента подходит для анимированной подачи: динамические дашборды, графики трафика посетителей, демо работы счётчика"""
 
         start_time = time.time()
         logger.info("  Отправка запроса к API...")
         
         try:
-            response = self.client.chat.completions.create(
+            response = self._chat_completion(
                 model=self.model,
                 messages=[
                     {"role": "system", "content": system_prompt},
                     {"role": "user", "content": f"Проанализируй текст конкурента:\n\n{text}"}
                 ],
-                temperature=0.7,
-                max_tokens=2000
+                max_tokens=2000,
+                temperature=0.7
             )
             
             elapsed = time.time() - start_time
@@ -117,7 +198,9 @@ class OpenAIService:
                 weaknesses=data.get("weaknesses", []),
                 unique_offers=data.get("unique_offers", []),
                 recommendations=data.get("recommendations", []),
-                summary=data.get("summary", "")
+                summary=data.get("summary", ""),
+                design_score=data.get("design_score", 5),
+                animation_potential=data.get("animation_potential", "")
             )
             
             logger.info(f"  Результат: {len(result.strengths)} сильных, {len(result.weaknesses)} слабых сторон")
@@ -139,7 +222,7 @@ class OpenAIService:
         logger.info(f"  MIME тип: {mime_type}")
         logger.info(f"  Модель: {self.vision_model}")
         
-        system_prompt = """Ты — эксперт по визуальному маркетингу и дизайну. Проанализируй изображение конкурента (баннер, сайт, упаковка товара и т.д.) и верни структурированный JSON-ответ.
+        system_prompt = """Ты — эксперт по визуальному маркетингу и дизайну в сфере систем подсчёта посетителей (people counting, retail-аналитика). Проанализируй изображение конкурента (баннер, сайт, упаковка товара и т.д.) и верни структурированный JSON-ответ.
 
 Формат ответа (строго JSON):
 {
@@ -147,11 +230,15 @@ class OpenAIService:
     "marketing_insights": ["инсайт 1", "инсайт 2", ...],
     "visual_style_score": 7,
     "visual_style_analysis": "Анализ визуального стиля конкурента",
-    "recommendations": ["рекомендация 1", "рекомендация 2", ...]
+    "recommendations": ["рекомендация 1", "рекомендация 2", ...],
+    "design_score": 7,
+    "animation_potential": "Оценка потенциала использования анимации"
 }
 
 Важно:
 - visual_style_score от 0 до 10
+- design_score от 0 до 10 — оценка качества дизайна материала в контексте рынка систем подсчёта посетителей: насколько оформление соответствует B2B/B2C ожиданиям аудитории retail-аналитики
+- animation_potential — строка с оценкой потенциала анимации в подобных материалах: анимированные счётчики посетителей, динамические графики потока, живые дашборды
 - Каждый массив должен содержать 3-5 пунктов
 - Пиши на русском языке
 - Оценивай: цветовую палитру, типографику, композицию, UX/UI элементы"""
@@ -160,7 +247,7 @@ class OpenAIService:
         logger.info("  Отправка запроса к Vision API...")
         
         try:
-            response = self.client.chat.completions.create(
+            response = self._chat_completion(
                 model=self.vision_model,
                 messages=[
                     {"role": "system", "content": system_prompt},
@@ -180,8 +267,8 @@ class OpenAIService:
                         ]
                     }
                 ],
-                temperature=0.7,
-                max_tokens=2000
+                max_tokens=2000,
+                temperature=0.7
             )
             
             elapsed = time.time() - start_time
@@ -197,10 +284,12 @@ class OpenAIService:
                 marketing_insights=data.get("marketing_insights", []),
                 visual_style_score=data.get("visual_style_score", 5),
                 visual_style_analysis=data.get("visual_style_analysis", ""),
-                recommendations=data.get("recommendations", [])
+                recommendations=data.get("recommendations", []),
+                design_score=data.get("design_score", 5),
+                animation_potential=data.get("animation_potential", "")
             )
             
-            logger.info(f"  Результат: оценка стиля {result.visual_style_score}/10")
+            logger.info(f"  Результат: оценка стиля {result.visual_style_score}/10, оценка дизайна {result.design_score}/10")
             logger.info(f"  Инсайтов: {len(result.marketing_insights)}, рекомендаций: {len(result.recommendations)}")
             logger.info("=" * 50)
             
@@ -237,7 +326,9 @@ class OpenAIService:
         if not combined_text.strip():
             logger.warning("  ⚠ Контент пустой, возвращаем пустой анализ")
             return CompetitorAnalysis(
-                summary="Не удалось извлечь контент для анализа"
+                summary="Не удалось извлечь контент для анализа",
+                design_score=5,
+                animation_potential=""
             )
         
         return await self.analyze_text(combined_text)
@@ -271,7 +362,7 @@ class OpenAIService:
         context = "\n".join(context_parts)
         logger.debug(f"  Контекст:\n{context}")
         
-        system_prompt = """Ты — эксперт по конкурентному анализу и UX/UI дизайну. Проанализируй скриншот сайта конкурента и верни структурированный JSON-ответ.
+        system_prompt = """Ты — эксперт по конкурентному анализу и UX/UI дизайну в сфере систем подсчёта посетителей (people counting, retail-аналитика, датчики трафика). Проанализируй скриншот сайта конкурента и верни структурированный JSON-ответ.
 
 Формат ответа (строго JSON):
 {
@@ -279,7 +370,9 @@ class OpenAIService:
     "weaknesses": ["слабая сторона 1", "слабая сторона 2", ...],
     "unique_offers": ["уникальное предложение/фича 1", "уникальное предложение/фича 2", ...],
     "recommendations": ["рекомендация 1", "рекомендация 2", ...],
-    "summary": "Комплексное резюме анализа сайта конкурента"
+    "summary": "Комплексное резюме анализа сайта конкурента",
+    "design_score": 7,
+    "animation_potential": "Оценка потенциала анимации на сайте"
 }
 
 При анализе обращай внимание на:
@@ -289,18 +382,21 @@ class OpenAIService:
 - Уникальные торговые предложения (УТП)
 - Целевая аудитория (на кого ориентирован сайт)
 - Технологичность и современность дизайна
+- Продуктовую специфику: демонстрация счётчиков посетителей, отчёты по трафику, тепловые карты, интеграции с кассами и CMS
 
 Важно:
 - Каждый массив должен содержать 4-6 конкретных пунктов
 - Пиши на русском языке
 - Будь конкретен и практичен
-- Давай actionable рекомендации"""
+- Давай actionable рекомендации
+- design_score от 0 до 10 — интегральная оценка дизайна сайта (цвета, типографика, композиция, UX/UI) применительно к рынку систем подсчёта посетителей
+- animation_potential — строка с оценкой потенциала анимации на сайте: микровзаимодействия, анимированные счётчики посетителей, динамические графики трафика, живые дашборды"""
 
         start_time = time.time()
         logger.info("  Отправка скриншота в Vision API...")
         
         try:
-            response = self.client.chat.completions.create(
+            response = self._chat_completion(
                 model=self.vision_model,
                 messages=[
                     {"role": "system", "content": system_prompt},
@@ -320,8 +416,8 @@ class OpenAIService:
                         ]
                     }
                 ],
-                temperature=0.7,
-                max_tokens=3000
+                max_tokens=3000,
+                temperature=0.7
             )
             
             elapsed = time.time() - start_time
@@ -337,7 +433,9 @@ class OpenAIService:
                 weaknesses=data.get("weaknesses", []),
                 unique_offers=data.get("unique_offers", []),
                 recommendations=data.get("recommendations", []),
-                summary=data.get("summary", "")
+                summary=data.get("summary", ""),
+                design_score=data.get("design_score", 5),
+                animation_potential=data.get("animation_potential", "")
             )
             
             logger.info(f"  Результат:")

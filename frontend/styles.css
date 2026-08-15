@@ -599,6 +599,43 @@ input[type="text"]::placeholder {
     transition: width 0.5s ease;
 }
 
+/* Traffic light score (design_score): <4 красный, 4-6 жёлтый, 7-10 зелёный */
+.score-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 6px 16px;
+    border-radius: 999px;
+    font-size: 1.1rem;
+    font-weight: 700;
+    font-family: var(--font-mono);
+    color: white;
+    flex-shrink: 0;
+}
+
+.score-red {
+    background: var(--error);
+}
+
+.score-yellow {
+    background: var(--warning);
+}
+
+.score-green {
+    background: var(--success);
+}
+
+.score-fill.score-red {
+    background: var(--error);
+}
+
+.score-fill.score-yellow {
+    background: var(--warning);
+}
+
+.score-fill.score-green {
+    background: var(--success);
+}
+
 /* Parsed content display */
 .parsed-content {
     background: var(--bg-input);

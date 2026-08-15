@@ -63,13 +63,10 @@ class APIClient:
         files = {'file': (filename, image_bytes, 'image/jpeg')}
         return self._request("POST", "/analyze_image", files=files)
     
-    def parse_demo(self, url: str) -> Dict[str, Any]:
-        """Парсинг и анализ сайта"""
-        return self._request(
-            "POST",
-            "/parse_demo",
-            json={"url": url}
-        )
+    def parse_demo(self, url: Optional[str] = None) -> Dict[str, Any]:
+        """Парсинг и анализ сайта. url=None -> демо-режим (backend берёт DEMO_URL из конфигурации)"""
+        payload = {"url": url} if url else {}
+        return self._request("POST", "/parse_demo", json=payload)
     
     def get_history(self) -> Dict[str, Any]:
         """Получить историю запросов"""

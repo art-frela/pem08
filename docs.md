@@ -144,13 +144,20 @@ curl -X POST "http://localhost:8000/analyze_image" \
 
 ### 3. Парсинг сайта (`POST /parse_demo`)
 
-**Запрос:**
+**Запрос (явный URL):**
 ```bash
 curl -X POST "http://localhost:8000/parse_demo" \
   -H "Content-Type: application/json" \
   -d '{
     "url": "example.com"
   }'
+```
+
+**Запрос (демо-режим — без URL):** парсится сайт конкурента из конфигурации (`DEMO_URL`, по умолчанию `https://focus.bi/focus-people-counting`):
+```bash
+curl -X POST "http://localhost:8000/parse_demo" \
+  -H "Content-Type: application/json" \
+  -d '{}'
 ```
 
 **Ответ:**
@@ -287,7 +294,7 @@ curl -X GET "http://localhost:8000/health"
 ### ParseDemoRequest
 ```typescript
 {
-  url: string  // URL сайта для парсинга
+  url?: string  // URL сайта для парсинга; если не передан — используется DEMO_URL из конфигурации
 }
 ```
 

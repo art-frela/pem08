@@ -60,6 +60,9 @@ class Settings(BaseSettings):
     parser_timeout: int = 10
     parser_user_agent: str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
     
+    # Демо-парсинг: URL конкурента по умолчанию для кнопки "Демо (парсинг сайта)"
+    demo_url: str = os.getenv("DEMO_URL", "https://focus.bi/focus-people-counting")
+    
     class Config:
         env_file = ".env"
         extra = "ignore"

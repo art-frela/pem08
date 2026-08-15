@@ -393,12 +393,21 @@ class MainWindow(QMainWindow):
         self.parse_btn.setObjectName("primaryButton")
         self.parse_btn.clicked.connect(self.parse_site)
         
+        self.parse_demo_btn = QPushButton("🎬 Демо (парсинг сайта)")
+        self.parse_demo_btn.setObjectName("secondaryButton")
+        self.parse_demo_btn.setToolTip("Парсинг сайта конкурента, заданного в конфигурации сервера (DEMO_URL)")
+        self.parse_demo_btn.clicked.connect(self.parse_demo_site)
+        
+        parse_buttons_layout = QHBoxLayout()
+        parse_buttons_layout.addWidget(self.parse_btn)
+        parse_buttons_layout.addWidget(self.parse_demo_btn)
+        
         card_layout.addWidget(title)
         card_layout.addWidget(desc)
         card_layout.addSpacing(16)
         card_layout.addLayout(url_layout)
         card_layout.addSpacing(16)
-        card_layout.addWidget(self.parse_btn)
+        card_layout.addLayout(parse_buttons_layout)
         
         layout.addWidget(card)
         layout.addStretch()
@@ -470,6 +479,7 @@ class MainWindow(QMainWindow):
         self.analyze_text_btn.setEnabled(False)
         self.analyze_image_btn.setEnabled(False)
         self.parse_btn.setEnabled(False)
+        self.parse_demo_btn.setEnabled(False)
     
     def hide_loading(self):
         """Скрыть индикатор загрузки"""
@@ -479,6 +489,7 @@ class MainWindow(QMainWindow):
         self.analyze_text_btn.setEnabled(True)
         self.analyze_image_btn.setEnabled(True)
         self.parse_btn.setEnabled(True)
+        self.parse_demo_btn.setEnabled(True)
     
     def design_score_tone(self, score: int) -> str:
         """objectName светофора: <4 красный, 4-6 жёлтый, 7-10 зелёный"""
@@ -705,6 +716,15 @@ class MainWindow(QMainWindow):
         self.show_loading("Загружаю и анализирую сайт...")
         
         self.current_worker = WorkerThread(api_client.parse_demo, url)
+        self.current_worker.finished.connect(self.on_parse_complete)
+        self.current_worker.error.connect(lambda e: self.on_error(e))
+        self.current_worker.start()
+    
+    def parse_demo_site(self):
+        """Демо-парсинг: URL конкурента берётся из конфигурации сервера (DEMO_URL)"""
+        self.show_loading("Запускаю демо-парсинг сайта...")
+        
+        self.current_worker = WorkerThread(api_client.parse_demo)
         self.current_worker.finished.connect(self.on_parse_complete)
         self.current_worker.error.connect(lambda e: self.on_error(e))
         self.current_worker.start()

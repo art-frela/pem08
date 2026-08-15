@@ -14,8 +14,8 @@ class TextAnalysisRequest(BaseModel):
 
 
 class ParseDemoRequest(BaseModel):
-    """Запрос на парсинг URL"""
-    url: str = Field(..., description="URL для парсинга")
+    """Запрос на парсинг URL. Если url не передан — используется DEMO_URL из конфигурации"""
+    url: Optional[str] = Field(None, description="URL для парсинга (опционально; по умолчанию DEMO_URL из конфигурации)")
 
 
 # === Ответы ===

@@ -31,6 +31,7 @@ const elements = {
     // Parse demo
     urlInput: document.getElementById('url-input'),
     parseBtn: document.getElementById('parse-btn'),
+    parseDemoBtn: document.getElementById('parse-demo-btn'),
     
     // History
     historyList: document.getElementById('history-list'),
@@ -70,10 +71,12 @@ const api = {
     },
     
     async parseDemo(url) {
+        // url === undefined/null -> демо-режим: backend парсит DEMO_URL из конфигурации
+        const body = url ? { url } : {};
         const response = await fetch(`${this.baseUrl}/parse_demo`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ url })
+            body: JSON.stringify(body)
         });
         return response.json();
     },
@@ -520,6 +523,26 @@ const handlers = {
         }
     },
     
+    // Демо-парсинг: URL берётся из конфигурации сервера (DEMO_URL)
+    async handleParseDemo() {
+        ui.showLoading();
+        
+        try {
+            const result = await api.parseDemo();
+            
+            if (result.success && result.data) {
+                ui.showResults(ui.renderParsedContent(result.data));
+            } else {
+                ui.showError(result.error || 'Не удалось распарсить демо-сайт');
+            }
+        } catch (error) {
+            ui.showError('Ошибка соединения с сервером');
+            console.error(error);
+        } finally {
+            ui.hideLoading();
+        }
+    },
+    
     // History
     async handleClearHistory() {
         if (!confirm('Вы уверены, что хотите очистить историю?')) {
@@ -561,6 +584,7 @@ function init() {
     
     // Parse demo
     elements.parseBtn.addEventListener('click', handlers.handleParse.bind(handlers));
+    elements.parseDemoBtn.addEventListener('click', handlers.handleParseDemo.bind(handlers));
     elements.urlInput.addEventListener('keypress', (e) => {
         if (e.key === 'Enter') handlers.handleParse.call(handlers);
     });
